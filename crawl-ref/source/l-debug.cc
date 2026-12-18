@@ -8,10 +8,12 @@
 #include "act-iter.h"
 #include "branch.h"
 #include "chardump.h"
+#include "clua.h"
 #include "cluautil.h"
 #include "coordit.h"
 #include "dbg-util.h"
 #include "dungeon.h"
+#include "fight.h"
 #include "files.h"
 #include "god-wrath.h"
 #include "los.h"
@@ -23,6 +25,7 @@
 #include "mon-poly.h"
 #include "ng-setup.h"
 #include "religion.h"
+#include "show.h"
 #include "stairs.h"
 #include "state.h"
 #include "stringutil.h"
@@ -125,6 +128,45 @@ LUAFN(debug_reveal_mimics)
 }
 
 LUAWRAP(debug_los_changed, los_changed())
+LUAWRAP(debug_new_turn,
+        you.turn_is_over = false;
+        you.on_current_level = true;
+        you.wizard_vision = true;
+        you.current_vision = LOS_RADIUS;
+        you.time_taken = BASELINE_DELAY)
+
+LUAFN(debug_melee_attack)
+{
+    COORDS(p, 1, 2);
+    monster *mon = monster_at(p);
+    if (!mon)
+        luaL_error(ls, "no monster to attack");
+    you.turn_is_over = false;
+    player_fight(mon, false, nullptr, false, true);
+    return 0;
+}
+
+LUAFN(debug_update_cell)
+{
+    COORDS(p, 1, 2);
+    show_update_at(p);
+    lua_pushinteger(ls, env.map_knowledge(p).cloud());
+    return 1;
+}
+
+LUAFN(debug_clua)
+{
+    const char *code = luaL_checkstring(ls, 1);
+    const int err = clua.execstring(code, "test", 1);
+    if (!clua.error.empty())
+        luaL_error(ls, "%s", clua.error.c_str());
+    if (!err && lua_isstring(clua, -1))
+    {
+        lua_pushstring(ls, lua_tostring(clua, -1));
+        return 1;
+    }
+    return 0;
+}
 
 LUAFN(debug_builder_ignore_depth)
 {
@@ -487,6 +529,10 @@ const struct luaL_Reg debug_dlib[] =
 { "generate_level", debug_generate_level },
 { "reveal_mimics", debug_reveal_mimics },
 { "los_changed", debug_los_changed },
+{ "new_turn", debug_new_turn },
+{ "clua", debug_clua },
+{ "update_cell", debug_update_cell },
+{ "melee_attack", debug_melee_attack },
 { "dump_map", debug_dump_map },
 { "vault_names", debug_vault_names },
 { "test_explore", _debug_test_explore },
