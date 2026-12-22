@@ -12,11 +12,14 @@
 #include "cluautil.h"
 #include "coordit.h"
 #include "dbg-util.h"
+#include "delay.h"
 #include "dungeon.h"
 #include "fight.h"
 #include "files.h"
 #include "god-wrath.h"
+#include "item-prop-enum.h"
 #include "los.h"
+#include "map-knowledge.h"
 #include "maps.h"
 #include "message.h"
 #include "mon-act.h"
@@ -24,6 +27,7 @@
 #include "mon-death.h"
 #include "mon-poly.h"
 #include "ng-setup.h"
+#include "player.h"
 #include "religion.h"
 #include "show.h"
 #include "stairs.h"
@@ -35,6 +39,7 @@
 #include "unwind.h"
 #include "view.h"
 #include "wiz-dgn.h"
+#include "xom.h"
 
 // WARNING: This is a very low-level call.
 //
@@ -134,6 +139,39 @@ LUAWRAP(debug_new_turn,
         you.wizard_vision = true;
         you.current_vision = LOS_RADIUS;
         you.time_taken = BASELINE_DELAY)
+LUAWRAP(debug_barb, barb_player(8, 4))
+LUAWRAP(debug_clear_barbs,
+        you.duration[DUR_BARBS] = 0;
+        you.attribute[ATTR_BARBS_POW] = 0;
+        you.props.erase(BARBS_MOVE_KEY))
+LUAWRAP(debug_xom_concussion,
+        you.attribute[ATTR_XOM_BLESSING] = XOM_BLESSING_CLEAVE;
+        you.props[XOM_CLEAVE_BRAND_KEY] = SPWPN_CONCUSSION)
+LUAWRAP(debug_clear_xom,
+        you.attribute[ATTR_XOM_BLESSING] = 0;
+        you.props.erase(XOM_CLEAVE_BRAND_KEY))
+
+LUAFN(debug_wield)
+{
+    const item_def *primary = you.weapon();
+    const item_def *offhand = you.offhand_weapon();
+    string wield = string(primary ? primary->name(DESC_PLAIN) : "none")
+                   + " / "
+                   + string(offhand ? offhand->name(DESC_PLAIN) : "none");
+    lua_pushstring(ls, wield.c_str());
+    return 1;
+}
+
+LUAFN(debug_finish_delays)
+{
+    UNUSED(ls);
+    while (you_are_delayed())
+    {
+        you.turn_is_over = false;
+        handle_delay();
+    }
+    return 0;
+}
 
 LUAFN(debug_melee_attack)
 {
@@ -150,6 +188,8 @@ LUAFN(debug_update_cell)
 {
     COORDS(p, 1, 2);
     show_update_at(p);
+    update_terrain_knowledge(p);
+    set_terrain_seen(p);
     lua_pushinteger(ls, env.map_knowledge(p).cloud());
     return 1;
 }
@@ -533,6 +573,12 @@ const struct luaL_Reg debug_dlib[] =
 { "clua", debug_clua },
 { "update_cell", debug_update_cell },
 { "melee_attack", debug_melee_attack },
+{ "barb", debug_barb },
+{ "clear_barbs", debug_clear_barbs },
+{ "xom_concussion", debug_xom_concussion },
+{ "clear_xom", debug_clear_xom },
+{ "wield", debug_wield },
+{ "finish_delays", debug_finish_delays },
 { "dump_map", debug_dump_map },
 { "vault_names", debug_vault_names },
 { "test_explore", _debug_test_explore },
