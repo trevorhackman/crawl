@@ -120,10 +120,9 @@ bool melee_attack::bad_attempt()
     if (!is_projected && player_unrand_bad_attempt())
         return true;
 
-    // A miss is still unknown, but still check for movement prompt when a hit
-    // could knock the defender back and this attack would step into
-    // their square.
-    if (you.damage_brand(weapon) == SPWPN_CONCUSSION
+    // Prompt before the swing when a hit could knock the defender back and
+    // this attack set would then step onto their square.
+    if (attack_can_concuss()
         && !defender->stumble_pos(attack_position).origin()
         && concussion_would_step_onto(defender->pos())
         && !check_moveto(defender->pos(), "follow"))
@@ -660,6 +659,22 @@ void melee_attack::do_vampire_lifesteal()
     }
 }
 
+// True when this attack set can apply the concussion brand. Dual wield
+// randomizes swing order, so either weapon may be the one that follows.
+bool melee_attack::attack_can_concuss() const
+{
+    if (damage_brand == SPWPN_CONCUSSION
+        || xom_extra_brand() == SPWPN_CONCUSSION)
+    {
+        return true;
+    }
+
+    const item_def *primary = primary_weapon();
+    const item_def *offhand = offhand_weapon();
+    return (primary && you.damage_brand(primary) == SPWPN_CONCUSSION)
+           || (offhand && you.damage_brand(offhand) == SPWPN_CONCUSSION);
+}
+
 // True when this concussive attack would move the attacker onto target.
 // Cleave, whirlwind, wall jump, and projected attacks knock the defender
 // away without the attacker stepping onto that square.
@@ -669,7 +684,8 @@ bool melee_attack::concussion_would_step_onto(const coord_def &target) const
         && wu_jian_attack != WU_JIAN_ATTACK_WHIRLWIND
         && wu_jian_attack != WU_JIAN_ATTACK_WALL_JUMP
         && adjacent(attacker->pos(), target)
-        && !attacker->cannot_move();
+        && !attacker->cannot_move()
+        && attacker->is_habitable(target);
 }
 
 void melee_attack::handle_concussion_brand(bool unrand)
